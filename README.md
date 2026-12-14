@@ -14,7 +14,7 @@ library.
 
 ## Installation
 
-Make sure you have a working Go environment (Go 1.12 or higher is required).
+Make sure you have a working Go environment (Go 1.26 or higher is required).
 See the [install instructions](http://golang.org/doc/install.html).
 
 To install streamdeck, simply run:
