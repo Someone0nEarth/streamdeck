@@ -53,6 +53,10 @@ const (
 	INPUT_POSITION_TOUCH_Y_ID     = uint8(8)
 	INPUT_POSITION_TOUCH_X2_ID    = uint8(10)
 	INPUT_POSITION_TOUCH_Y2_ID    = uint8(12)
+
+	// size of an input report of the Stream Deck Plus: the longest one is a
+	// swipe, ending with the two bytes of its second y coordinate.
+	plusInputReportSize = 14
 )
 
 // Firmware command IDs.
@@ -355,7 +359,7 @@ func readKeysForButtonsOnlyInput(d *Device) (chan Key, error) {
 
 func readKeysForMultipleInputTypes(device *Device) (chan Key, error) {
 	kch := make(chan Key)
-	inputBuffer := make([]byte, 13)
+	inputBuffer := make([]byte, plusInputReportSize)
 	go func() {
 		for {
 			if _, err := device.device.Read(inputBuffer); err != nil {
@@ -393,7 +397,14 @@ func (d *Device) sendTouchEventsToChannel(inputBuffer []byte, kch chan Key) {
 	x := binary.LittleEndian.Uint16(inputBuffer[INPUT_POSITION_TOUCH_X_ID:])
 
 	segmentWidth := d.ScreenSegmentWidth()
+	if segmentWidth == 0 {
+		return
+	}
 	segment := uint8(math.Floor(float64(x) / float64(segmentWidth)))
+	if segment >= d.ScreenSegments {
+		// touches on the very right edge report x == ScreenWidth
+		segment = d.ScreenSegments - 1
+	}
 
 	var keyIndex uint8
 
@@ -439,31 +450,43 @@ func (d *Device) sendKnobEventsToChannel(inputBuffer []byte, kch chan Key) {
 					Holdable: true,
 				}
 			}
-		} else if knobUsage == INPUT_KNOB_USAGE_DIAL && inputBuffer[i] > 0 {
-			var keyIndex uint8
-
-			if int(keyValue)-128 > 0 { //left turn
+		} else if knobUsage == INPUT_KNOB_USAGE_DIAL && keyValue != 0 {
+			// The value is the signed number of ticks the knob was turned
+			// since the last report: negative to the left, positive to the
+			// right. Turning it fast yields several ticks in one report.
+			ticks := int(int8(keyValue))
+			keyIndex := i - INPUT_KNOB_STATE_OFFSET + d.Columns*d.Rows + 2*d.Knobs
+			if ticks < 0 { // left turn
 				keyIndex = i - INPUT_KNOB_STATE_OFFSET + d.Columns*d.Rows + d.Knobs
-			} else { //right turn
-				keyIndex = i - INPUT_KNOB_STATE_OFFSET + d.Columns*d.Rows + 2*d.Knobs
+				ticks = -ticks
 			}
 
-			kch <- Key{
-				Index:    keyIndex,
-				Pressed:  true,
-				Holdable: false,
+			for ; ticks > 0; ticks-- {
+				kch <- Key{
+					Index:    keyIndex,
+					Pressed:  true,
+					Holdable: false,
+				}
 			}
 		}
 	}
 }
 
 func (d *Device) sendButtonKeyEventsToChannel(inputBuffer []byte, kch chan Key) {
-	for i := d.keyStateOffset; i < len(inputBuffer); i++ {
+	// Only the physical keys are part of a button report. Reports of devices
+	// with other input types are longer than that, and the key states of the
+	// knobs are stored behind those of the keys.
+	end := d.keyStateOffset + int(d.Columns)*int(d.Rows)
+	if end > len(inputBuffer) {
+		end = len(inputBuffer)
+	}
+
+	for i := d.keyStateOffset; i < end; i++ {
 		keyIndex := uint8(i - d.keyStateOffset)
 		if inputBuffer[i] != d.keyState[keyIndex] {
 			d.keyState[keyIndex] = inputBuffer[i]
 			kch <- Key{
-				Index:    keyIndex,
+				Index:    d.translateKeyIndex(keyIndex, d.Columns),
 				Pressed:  inputBuffer[i] == 1,
 				Holdable: true,
 			}
