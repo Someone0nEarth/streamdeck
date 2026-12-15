@@ -22,11 +22,11 @@ var (
 	d streamdeck.Device
 )
 
-func closeStreamDeck(cmd *coral.Command, args []string) error {
+func closeStreamDeck(_ *coral.Command, _ []string) error {
 	return d.Close()
 }
 
-func initStreamDeck(cmd *coral.Command, args []string) error {
+func initStreamDeck(_ *coral.Command, _ []string) error {
 	devs, err := streamdeck.Devices()
 	if err != nil {
 		return fmt.Errorf("no Stream Deck devices found: %s", err)

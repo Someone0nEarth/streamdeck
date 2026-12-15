@@ -133,6 +133,7 @@ func TestPlusTouch(t *testing.T) {
 		{"swipe to the right", INPUT_TOUCH_USAGE_SWIPE, 100, 600, 28},
 		{"swipe to the left", INPUT_TOUCH_USAGE_SWIPE, 600, 100, 29},
 		{"swipe on the spot", INPUT_TOUCH_USAGE_SWIPE, 100, 110, -1},
+		{"unknown kind of touch", 9, 100, 0, -1},
 	}
 	for _, tt := range tests {
 		r := report(INPUT_TYPE_ID_TOUCH)

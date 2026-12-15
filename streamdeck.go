@@ -1,3 +1,5 @@
+// Package streamdeck talks to Elgato Stream Deck devices: it reads their keys,
+// knobs and touch screens and sets their images.
 package streamdeck
 
 import (
@@ -304,12 +306,12 @@ func (d Device) FirmwareVersion() (string, error) {
 	return string(result[d.firmwareOffset:]), nil
 }
 
-// Resets the Stream Deck, clears all button images and shows the standby image.
+// Reset resets the Stream Deck, clears all button images and shows the standby image.
 func (d Device) Reset() error {
 	return d.sendFeatureReport(d.resetCommand)
 }
 
-// Clears the Stream Deck, setting a black image on all buttons.
+// Clear clears the Stream Deck, setting a black image on all buttons.
 func (d Device) Clear() error {
 	img := image.NewRGBA(image.Rect(0, 0, int(d.Pixels), int(d.Pixels)))
 	draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{0, 0, 0, 255}), image.Point{}, draw.Src)
@@ -378,11 +380,12 @@ func readKeysForMultipleInputTypes(device *Device) (chan Key, error) {
 
 			inputType := inputBuffer[INPUT_POSITION_TYPE_ID]
 
-			if inputType == INPUT_TYPE_ID_BUTTON {
+			switch inputType {
+			case INPUT_TYPE_ID_BUTTON:
 				device.sendButtonKeyEventsToChannel(inputBuffer, kch)
-			} else if inputType == INPUT_TYPE_ID_KNOB {
+			case INPUT_TYPE_ID_KNOB:
 				device.sendKnobEventsToChannel(inputBuffer, kch)
-			} else if inputType == INPUT_TYPE_ID_TOUCH {
+			case INPUT_TYPE_ID_TOUCH:
 				device.sendTouchEventsToChannel(inputBuffer, kch)
 			}
 		}
@@ -408,11 +411,12 @@ func (d *Device) sendTouchEventsToChannel(inputBuffer []byte, kch chan Key) {
 
 	var keyIndex uint8
 
-	if touchUsage == INPUT_TOUCH_USAGE_SHORT {
+	switch touchUsage {
+	case INPUT_TOUCH_USAGE_SHORT:
 		keyIndex = d.Columns*d.Rows + 3*d.Knobs + segment
-	} else if touchUsage == INPUT_TOUCH_USAGE_LONG {
+	case INPUT_TOUCH_USAGE_LONG:
 		keyIndex = d.Columns*d.Rows + 3*d.Knobs + d.ScreenSegments + segment
-	} else if touchUsage == INPUT_TOUCH_USAGE_SWIPE {
+	case INPUT_TOUCH_USAGE_SWIPE:
 		x2 := binary.LittleEndian.Uint16(inputBuffer[INPUT_POSITION_TOUCH_X2_ID:])
 		startSegment := uint8(math.Floor(float64(x) / 40.0))
 		stopSegment := uint8(math.Floor(float64(x2) / 40.0))
@@ -424,6 +428,9 @@ func (d *Device) sendTouchEventsToChannel(inputBuffer []byte, kch chan Key) {
 		} else {
 			return
 		}
+	default:
+		// an unknown kind of touch must not end up as a press of key 0
+		return
 	}
 	kch <- Key{
 		Index:    keyIndex,
@@ -891,7 +898,7 @@ func toJPEG(img image.Image) ([]byte, error) {
 
 // rev1ImagePageHeader returns the image page header sequence used by the
 // Stream Deck v1.
-func rev1ImagePageHeader(pageIndex int, keyIndex uint8, payloadLength int, lastPage bool) []byte {
+func rev1ImagePageHeader(pageIndex int, keyIndex uint8, _ int, lastPage bool) []byte {
 	var lastPageByte byte
 	if lastPage {
 		lastPageByte = 1
@@ -907,7 +914,7 @@ func rev1ImagePageHeader(pageIndex int, keyIndex uint8, payloadLength int, lastP
 
 // miniImagePageHeader returns the image page header sequence used by the
 // Stream Deck Mini.
-func miniImagePageHeader(pageIndex int, keyIndex uint8, payloadLength int, lastPage bool) []byte {
+func miniImagePageHeader(pageIndex int, keyIndex uint8, _ int, lastPage bool) []byte {
 	var lastPageByte byte
 	if lastPage {
 		lastPageByte = 1
